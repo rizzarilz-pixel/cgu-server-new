@@ -24,6 +24,7 @@ import traceback
 import uuid
 import warnings
 from datetime import datetime
+from aiohttp import ClientSession
 from typing import Any, Dict, List, Optional, Tuple
 
 if sys.platform == "win32":
