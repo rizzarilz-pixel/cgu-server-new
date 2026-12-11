@@ -2733,10 +2733,7 @@ async def api_login2(request):
 
 # ====== Konstanta (letakkan di atas file) ======
 TURNSTILE_SECRET  = "0x4AAAAAAGqbuemDulemaQum1-A888XvX1Y"
-GOOGLE_CLIENT_ID  = "1035575401676-j4fjlp257t22q7d1v1e2q9ditdig5bp8.apps.googleusercontent.com" #cgu-server-new
 
-
-# ====== Verifikasi Turnstile ======
 async def _verify_turnstile(token, remote_ip=None):
     if not token:
         return False
@@ -2750,40 +2747,14 @@ async def _verify_turnstile(token, remote_ip=None):
                 data=data, timeout=aiohttp.ClientTimeout(total=8)
             ) as r:
                 result = await r.json()
+                # --- DEBUG: Hapus print ini kalau sudah jalan ---
+                print("TURNSTILE RESPONSE:", result) 
                 return bool(result.get("success"))
-    except Exception:
+    except Exception as e:
+        print("TURNSTILE ERROR:", e)
         return False
 
 
-# ====== Verifikasi Google ID token ======
-async def _verify_google_token(id_token):
-    if not id_token:
-        return None
-    try:
-        async with ClientSession() as sess:
-            async with sess.get(
-                "https://oauth2.googleapis.com/tokeninfo",
-                params={"id_token": id_token},
-                timeout=aiohttp.ClientTimeout(total=8),
-            ) as r:
-                if r.status != 200:
-                    return None
-                payload = await r.json()
-    except Exception:
-        return None
-
-    if payload.get("aud") != GOOGLE_CLIENT_ID:
-        return None
-    if payload.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
-        return None
-    if not payload.get("email_verified"):
-        return None
-    if int(payload.get("exp", 0)) < time.time():
-        return None
-    return payload
-
-
-# ====== REGISTER (email/password + CAPTCHA) ======
 async def api_register(request):
     body = await request.json()
     u = str(body.get("username", "")).strip().lower()
@@ -2792,20 +2763,14 @@ async def api_register(request):
 
     ip = request.transport.get_extra_info("peername", ("",))[0]
     if not await _verify_turnstile(captcha, ip):
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "CAPTCHA tidak valid, coba lagi."}, status=400
-        )
+        return aiohttp.web.json_response({"ok": False, "error": "CAPTCHA tidak valid, coba lagi."}, status=400)
 
     if not u or len(p) < 4:
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "Invalid username or password"}, status=400
-        )
+        return aiohttp.web.json_response({"ok": False, "error": "Username/password terlalu pendek"}, status=400)
 
     users = load_users()
     if u in users:
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "Username already exists"}, status=409
-        )
+        return aiohttp.web.json_response({"ok": False, "error": "Username sudah dipakai"}, status=409)
 
     users[u] = {
         "password": _hash_password(p),
@@ -2819,7 +2784,6 @@ async def api_register(request):
     return aiohttp.web.json_response({"ok": True})
 
 
-# ====== LOGIN (email/password + CAPTCHA) ======
 async def api_login(request):
     body = await request.json()
     u = str(body.get("username", "")).strip().lower()
@@ -2828,103 +2792,17 @@ async def api_login(request):
 
     ip = request.transport.get_extra_info("peername", ("",))[0]
     if not await _verify_turnstile(captcha, ip):
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "CAPTCHA tidak valid, coba lagi."}, status=400
-        )
+        return aiohttp.web.json_response({"ok": False, "error": "CAPTCHA tidak valid, coba lagi."}, status=400)
 
     users = load_users()
     user_rec = users.get(u)
     if not user_rec or user_rec.get("password") != _hash_password(p):
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "Invalid credentials"}, status=401
-        )
+        return aiohttp.web.json_response({"ok": False, "error": "Username atau password salah"}, status=401)
 
     tok = _make_session_token()
-    _sessions[tok] = {
-        "username": u,
-        "is_admin": user_rec.get("is_admin", False),
-        "created": time.time(),
-    }
-    resp = aiohttp.web.json_response(
-        {"ok": True, "is_admin": user_rec.get("is_admin", False)}
-    )
-    resp.set_cookie(
-        "session", tok,
-        max_age=86400 * 7,
-        httponly=True,
-        secure=True,          # wajib HTTPS di production
-        samesite="Strict",
-        path="/",
-    )
-    return resp
-
-
-# ====== LOGIN VIA GOOGLE ======
-async def api_login_google(request):
-    body = await request.json()
-    credential = str(body.get("credential", ""))
-
-    payload = await _verify_google_token(credential)
-    if not payload:
-        return aiohttp.web.json_response(
-            {"ok": False, "error": "Google token tidak valid."}, status=401
-        )
-
-    email = payload["email"].lower()
-    name  = payload.get("name", email.split("@")[0])
-    sub   = payload["sub"]
-
-    users = load_users()
-
-    # Cari user yang sudah tertaut ke Google ini
-    found_key = None
-    for k, v in users.items():
-        if v.get("google_sub") == sub or v.get("google_email") == email:
-            found_key = k
-            break
-
-    if not found_key:
-        # Buat username unik dari email
-        base = (email.split("@")[0] or "user")[:20].lower()
-        base = "".join(ch for ch in base if ch.isalnum() or ch in "._-") or "user"
-        username = base
-        i = 1
-        while username in users:
-            username = f"{base}{i}"
-            i += 1
-
-        users[username] = {
-            "password": None,
-            "is_admin": False,
-            "credits": 0,
-            "guilds": [],
-            "provider": "google",
-            "google_sub": sub,
-            "google_email": email,
-            "display_name": name,
-            "created": time.time(),
-        }
-        save_users(users)
-        found_key = username
-
-    user_rec = users[found_key]
-    tok = _make_session_token()
-    _sessions[tok] = {
-        "username": found_key,
-        "is_admin": user_rec.get("is_admin", False),
-        "created": time.time(),
-    }
-    resp = aiohttp.web.json_response(
-        {"ok": True, "is_admin": user_rec.get("is_admin", False)}
-    )
-    resp.set_cookie(
-        "session", tok,
-        max_age=86400 * 7,
-        httponly=True,
-        secure=True,
-        samesite="Strict",
-        path="/",
-    )
+    _sessions[tok] = {"username": u, "is_admin": user_rec.get("is_admin", False), "created": time.time()}
+    resp = aiohttp.web.json_response({"ok": True, "is_admin": user_rec.get("is_admin", False)})
+    resp.set_cookie("session", tok, max_age=86400 * 7, httponly=True, secure=True, samesite="Strict", path="/")
     return resp
 
 async def api_logout(request):
