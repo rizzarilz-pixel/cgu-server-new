@@ -102,26 +102,7 @@ async def start_web_dashboard(*a, **k):
     return None
 HEX_KEY = '2ee44819e9b4598845141067b281621874d0d5d7af9d8f7e00c1e54715b7d1e3'
 API_KEY = HEX_KEY.encode()
-REGION_LANG = {
-    "ME":  "ar",   # Middle East
-    "IND": "hi",   # India
-    "ID":  "id",   # Indonesia
-    "VN":  "vi",   # Vietnam
-    "TH":  "th",   # Thailand
-    "BD":  "bn",   # Bangladesh
-    "PK":  "ur",   # Pakistan
-    "TW":  "zh",   # Taiwan
-    "RU":  "ru",   # Russia / CIS
-    "CIS": "ru",   # CIS alias
-    "SAC": "es",   # Spanish-speaking regions
-    "BR":  "pt",   # Brazil
-    "NA":  "en",   # North America
-    "US":  "en",   # United States
-    "SG":  "en",   # Singapore
-    "MY":  "en",   # Malaysia (fallback)
-    "PH":  "en",   # Philippines (fallback)
-    "EG":  "ar",   # Egypt
-}
+REGION_LANG = {'ME': 'ar', 'IND': 'hi', 'ID': 'id', 'VN': 'vi', 'TH': 'th', 'BD': 'bn', 'PK': 'ur', 'TW': 'zh', 'RU': 'ru', 'SAC': 'es', 'BR': 'pt', 'NA': 'pt', 'SG': 'pt', 'US': 'pt'}
 WEB_HOST = '0.0.0.0'
 WEB_PORT = 20333
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
