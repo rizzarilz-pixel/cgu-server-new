@@ -3998,7 +3998,7 @@ def create_web_app() -> aiohttp.web.Application:
     app.router.add_get("/dashboard", serve_dashboard)
     app.router.add_get("/index", serve_index)
     app.router.add_get("/admin-panel", serve_admin)
-    app.router.add_get("/admin-panel/", serve_admin)
+    app.router.add_get("/cgu/admin/login", serve_admin)
 
     # Static assets
     if os.path.exists(ASSETS_DIR):
@@ -4028,7 +4028,6 @@ def create_web_app() -> aiohttp.web.Application:
     # User & Auth APIs
     app.router.add_post("/api/auth/register", api_register)
     app.router.add_post("/api/auth/login", api_login)
-    app.router.add_post("/api/auth/google", api_login_google)
     app.router.add_post("/api/auth/logout", api_logout)
     app.router.add_get("/api/auth/me", api_me)
     app.router.add_post("/api/user/redeem", api_redeem)
